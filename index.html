@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Quick Invoice - @hendratno.penok</title>
+    
+    <!-- PWA Meta Tags -->
+    <meta name="theme-color" content="#111827">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="description" content="Aplikasi Pembuat Invoice Cepat untuk Content Creator">
+    
+    <link rel="manifest" href='data:application/manifest+json,{"name":"Quick Invoice Penok","short_name":"Invoice","start_url":".","display":"standalone","background_color":"#111827","theme_color":"#111827","icons":[{"src":"https://cdn-icons-png.flaticon.com/512/1048/1048953.png","sizes":"512x512","type":"image/png"}]}'>
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;600;700&family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+
+    <style>
+        :root {
+            /* Menggunakan pixel untuk presisi kalkulasi scaling di JS */
+            --a4-px-width: 794px;
+            --a4-px-height: 1123px;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #111827;
+            -webkit-tap-highlight-color: transparent;
+            overscroll-behavior-y: contain;
+        }
+        .serif-font {
+            font-family: 'Cormorant Garamond', serif;
+        }
+        
+        /* A4 Paper Styling */
+        .a4-paper {
+            width: var(--a4-px-width);
+            height: var(--a4-px-height);
+            padding: 20mm;
+            background: white;
+            box-shadow: 0 10px 50px rgba(0,0,0,0.5);
+            position: relative;
+            transform-origin: top center; 
+            flex-shrink: 0;
+        }
+
+        #paperContainer {
+            width: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            padding: 20px;
+            min-height: 100%;
+        }
+
+        .tab-active {
+            color: #3b82f6;
+            border-bottom: 3px solid #3b82f6;
+        }
+
+        @media print {
+            @page { size: A4; margin: 0; }
+            html, body { height: auto; width: 100%; margin: 0 !important; padding: 0 !important; background: white !important; overflow: visible !important; }
+            .no-print, #mobilePrintBtn, #tabHeader { display: none !important; }
+            #previewWrapper { display: block !important; width: 100% !important; height: auto !important; margin: 0 !important; padding: 0 !important; position: relative !important; }
+            .a4-paper { transform: none !important; width: 100% !important; height: 100% !important; box-shadow: none !important; margin: 0 !important; padding: 20mm !important; }
+            * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+        }
+    </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden bg-gray-900">
+
+    <!-- MOBILE TAB HEADER -->
+    <div id="tabHeader" class="md:hidden flex bg-gray-800 border-b border-gray-700 z-50">
+        <button onclick="switchTab('edit')" id="btnEdit" class="flex-1 py-4 text-xs font-bold uppercase tracking-widest text-white tab-active transition-all">
+            <i class="fas fa-edit mr-2"></i> Edit
+        </button>
+        <button onclick="switchTab('preview')" id="btnPreview" class="flex-1 py-4 text-xs font-bold uppercase tracking-widest text-gray-400 transition-all">
+            <i class="fas fa-eye mr-2"></i> Preview
+        </button>
+    </div>
+
+    <div class="flex flex-1 overflow-hidden flex-col md:flex-row">
+        <!-- INPUT PANEL -->
+        <div id="inputPanel" class="no-print w-full md:w-1/3 bg-white h-full flex flex-col z-20 shadow-2xl overflow-hidden">
+            <div class="hidden md:flex p-4 border-b bg-gray-800 justify-between items-center text-white">
+                <h2 class="text-lg font-bold flex items-center gap-2">
+                    <i class="fas fa-file-invoice-dollar text-blue-400"></i> Editor
+                </h2>
+                <button onclick="window.print()" class="bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold py-2 px-3 rounded shadow flex items-center gap-2 transition-all">
+                    <i class="fas fa-print"></i> Cetak
+                </button>
+            </div>
+
+            <div class="flex-1 overflow-y-auto p-5 space-y-6 pb-40 md:pb-10">
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-[10px] font-black text-gray-400 uppercase mb-1.5 tracking-wider">No. Invoice</label>
+                        <div class="flex">
+                            <input type="text" id="invNumber" class="w-full p-2.5 border rounded-l-lg bg-gray-50 text-sm font-mono focus:outline-none" oninput="updateUI()">
+                            <button onclick="generateInvNumber()" class="bg-gray-100 px-3 rounded-r-lg border border-l-0 hover:bg-gray-200">
+                                <i class="fas fa-sync-alt text-xs text-gray-500"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-black text-gray-400 uppercase mb-1.5 tracking-wider">Tanggal</label>
+                        <input type="date" id="invDate" class="w-full p-2.5 border rounded-lg text-sm focus:outline-none bg-gray-50" onchange="updateUI()">
+                    </div>
+                </div>
+
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-[10px] font-black text-gray-400 uppercase mb-1.5 tracking-wider">Nama Klien</label>
+                        <input type="text" id="clientName" placeholder="Contoh: PT. Makmur Jaya" class="w-full p-3 border rounded-xl text-sm bg-gray-50" oninput="updateUI()">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-black text-gray-400 uppercase mb-1.5 tracking-wider">Lokasi</label>
+                        <input type="text" id="location" placeholder="Contoh: Studio A, Jakarta" class="w-full p-3 border rounded-xl text-sm bg-gray-50" oninput="updateUI()">
+                    </div>
+                </div>
+
+                <hr class="border-gray-100">
+
+                <div>
+                    <div class="flex justify-between items-center mb-4">
+                        <label class="block text-[10px] font-black text-gray-400 uppercase tracking-wider">Layanan</label>
+                        <button onclick="addItem()" class="text-[10px] bg-blue-600 text-white px-4 py-2 rounded-full font-bold hover:bg-blue-700 shadow-md">+ Item</button>
+                    </div>
+                    <div id="itemsContainer" class="space-y-3"></div>
+                </div>
+
+                <div>
+                    <label class="block text-[10px] font-black text-gray-400 uppercase mb-1.5 tracking-wider">Catatan</label>
+                    <textarea id="notesInput" rows="2" class="w-full p-3 border rounded-xl text-sm bg-gray-50 focus:outline-none" placeholder="Syarat & ketentuan..." oninput="updateUI()"></textarea>
+                </div>
+            </div>
+        </div>
+
+        <!-- PREVIEW PANEL -->
+        <div id="previewWrapper" class="hidden md:flex w-full md:w-2/3 bg-gray-700 h-full overflow-hidden relative flex-col">
+            <div class="flex-1 overflow-auto bg-gray-800 relative scroll-smooth" id="scrollArea">
+                <div id="paperContainer">
+                    <div class="a4-paper flex flex-col justify-between" id="printArea">
+                        <div>
+                            <div class="flex justify-between items-start border-b-4 border-gray-900 pb-6 mb-8">
+                                <div>
+                                    <h1 class="text-4xl font-bold text-gray-900 serif-font tracking-tight mb-1">@hendratno.penok</h1>
+                                    <p class="text-[11px] text-gray-500 uppercase tracking-[0.2em] font-bold">One Stop Content Creation</p>
+                                </div>
+                                <div class="text-right">
+                                    <h2 class="text-4xl font-black text-gray-100 uppercase leading-none">Invoice</h2>
+                                    <p class="text-gray-600 mt-2 font-mono text-sm" id="displayInvNumber">#INV-000</p>
+                                </div>
+                            </div>
+
+                            <div class="flex justify-between mb-12">
+                                <div class="w-1/2 pr-6 border-l-2 border-gray-100 pl-4 text-left">
+                                    <p class="text-[10px] text-gray-400 uppercase font-black tracking-widest mb-3">Ditagihkan Kepada:</p>
+                                    <h3 class="text-xl font-bold text-gray-900 mb-1" id="displayClientName">Nama Klien</h3>
+                                    <div class="mt-4">
+                                        <p class="text-[10px] text-gray-400 uppercase font-black tracking-widest mb-1">Lokasi:</p>
+                                        <p id="displayLocation" class="text-sm text-gray-700 font-medium leading-relaxed">Lokasi belum diisi</p>
+                                    </div>
+                                </div>
+                                <div class="w-1/2 text-right">
+                                    <p class="text-[10px] text-gray-400 uppercase font-black tracking-widest mb-3">Detail Pengirim:</p>
+                                    <div class="text-sm text-gray-600 space-y-0.5">
+                                        <p class="font-bold text-gray-900">Hendratno</p>
+                                        <p>@hendratno.penok</p>
+                                        <p>082245345381</p>
+                                        <p>jesicastudio@gmail.com</p>
+                                    </div>
+                                    <div class="mt-4">
+                                        <p class="text-[10px] text-gray-400 uppercase font-black tracking-widest mb-1">Tanggal Terbit:</p>
+                                        <p class="font-bold text-gray-800" id="displayDate">DD MMM YYYY</p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <table class="w-full mb-10">
+                                <thead>
+                                    <tr class="bg-gray-900 text-white">
+                                        <th class="text-left py-3 px-4 text-[10px] font-black uppercase tracking-widest w-[50%] rounded-l">Layanan</th>
+                                        <th class="text-center py-3 text-[10px] font-black uppercase tracking-widest w-[10%]">Qty</th>
+                                        <th class="text-right py-3 text-[10px] font-black uppercase tracking-widest w-[15%]">Harga</th>
+                                        <th class="text-right py-3 px-4 text-[10px] font-black uppercase tracking-widest w-[25%] rounded-r">Total</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="displayItems" class="text-sm text-gray-800"></tbody>
+                            </table>
+                        </div>
+
+                        <div>
+                            <div class="flex justify-end mb-10">
+                                <div class="w-1/2">
+                                    <div class="flex justify-between py-2 border-b border-gray-100 px-2">
+                                        <span class="text-gray-500 font-medium">Subtotal</span>
+                                        <span class="font-semibold" id="displaySubtotal">Rp 0</span>
+                                    </div>
+                                    <div class="flex justify-between py-4 border-t-2 border-gray-900 mt-2 px-2 bg-gray-50 rounded">
+                                        <span class="text-lg font-black text-gray-900 uppercase">Total Akhir</span>
+                                        <span class="text-lg font-black text-gray-900" id="displayTotal">Rp 0</span>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div id="notesSection" class="mb-10 text-left hidden">
+                                <p class="text-[10px] text-gray-400 uppercase font-black tracking-widest mb-2">Catatan:</p>
+                                <p id="displayNotes" class="text-xs text-gray-600 italic leading-relaxed bg-gray-50 p-4 rounded-lg border-l-4 border-gray-300"></p>
+                            </div>
+
+                            <div class="grid grid-cols-2 gap-8 items-end">
+                                <div class="bg-blue-50 p-5 rounded-2xl border border-blue-100 text-left">
+                                    <p class="text-[10px] text-blue-500 uppercase font-black tracking-widest mb-3">Metode Pembayaran:</p>
+                                    <div class="flex items-center gap-4">
+                                        <div class="bg-blue-900 text-white font-black px-3 py-1 rounded-md text-[10px]">MANDIRI</div>
+                                        <div>
+                                            <p class="text-lg font-black text-gray-900 font-mono leading-none mb-1">1420011127742</p>
+                                            <p class="text-[11px] text-gray-600 font-medium">a.n Yullyani Dewi Zafitri</p>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="text-right">
+                                    <div class="bg-red-50 border border-red-100 p-4 rounded-xl mb-4 text-left">
+                                        <p class="text-[9px] text-red-600 leading-tight">
+                                            <span class="font-black">PENTING:</span> Batas download Google Drive 2 Minggu. Re-upload Rp 100rb.
+                                        </p>
+                                    </div>
+                                    <p class="serif-font italic text-xl text-gray-400">Terima kasih.</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MOBILE ACTION BUTTONS -->
+    <div id="mobilePrintBtn" class="fixed bottom-0 left-0 w-full p-4 bg-white border-t md:hidden z-50 grid grid-cols-2 gap-3 shadow-[0_-10px_20px_rgba(0,0,0,0.1)]">
+        <button onclick="saveToStorage()" class="bg-gray-100 text-gray-700 font-bold py-4 rounded-2xl flex justify-center items-center gap-2 active:bg-gray-200">
+            <i class="fas fa-save"></i> Draf
+        </button>
+        <button onclick="window.print()" class="bg-blue-600 text-white font-bold py-4 rounded-2xl shadow-lg flex justify-center items-center gap-2 active:scale-95">
+            <i class="fas fa-print"></i> Simpan PDF
+        </button>
+    </div>
+
+    <script>
+        // --- NAVIGATION & TABS ---
+        function switchTab(tab) {
+            const editBtn = document.getElementById('btnEdit');
+            const previewBtn = document.getElementById('btnPreview');
+            const inputPanel = document.getElementById('inputPanel');
+            const previewPanel = document.getElementById('previewWrapper');
+
+            if (tab === 'edit') {
+                editBtn.classList.add('tab-active');
+                editBtn.classList.remove('text-gray-400');
+                previewBtn.classList.remove('tab-active');
+                previewBtn.classList.add('text-gray-400');
+                inputPanel.classList.remove('hidden');
+                previewPanel.classList.add('hidden', 'md:flex');
+            } else {
+                previewBtn.classList.add('tab-active');
+                previewBtn.classList.remove('text-gray-400');
+                editBtn.classList.remove('tab-active');
+                editBtn.classList.add('text-gray-400');
+                inputPanel.classList.add('hidden');
+                previewPanel.classList.remove('hidden');
+                previewPanel.classList.add('flex');
+                
+                // Menghitung ulang skala tepat saat tab preview dibuka
+                requestAnimationFrame(scalePaper);
+            }
+        }
+
+        // --- SCALING LOGIC (FIXED) ---
+        function scalePaper() {
+            const paper = document.getElementById('printArea');
+            const container = document.getElementById('paperContainer');
+            const wrapper = document.getElementById('previewWrapper');
+            
+            // Jangan jalankan jika panel sedang tersembunyi
+            if (!paper || (wrapper.classList.contains('hidden') && window.innerWidth < 768)) return;
+
+            const a4Width = 794; // Lebar standar kertas A4 dalam pixel
+            const availableWidth = wrapper.clientWidth - 40; // Kurangi padding kontainer
+            
+            let scale = availableWidth / a4Width;
+            if (scale > 1) scale = 1; // Jangan memperbesar jika layar sangat lebar
+
+            // Terapkan transformasi
+            paper.style.transform = `scale(${scale})`;
+            
+            // Sesuaikan tinggi kontainer agar scrollbar muncul dengan benar sesuai skala
+            const a4Height = 1123;
+            container.style.height = `${(a4Height * scale) + 60}px`;
+        }
+
+        window.addEventListener('resize', scalePaper);
+
+        // --- DATA MANAGEMENT ---
+        let items = [{ desc: "Jasa Content Creation", qty: 1, price: 1000000 }];
+
+        function saveToStorage() {
+            const data = {
+                invNumber: document.getElementById('invNumber').value,
+                invDate: document.getElementById('invDate').value,
+                clientName: document.getElementById('clientName').value,
+                location: document.getElementById('location').value,
+                notes: document.getElementById('notesInput').value,
+                items: items
+            };
+            localStorage.setItem('penok_invoice_draft', JSON.stringify(data));
+            showToast("Draft disimpan!");
+        }
+
+        function loadFromStorage() {
+            const saved = localStorage.getItem('penok_invoice_draft');
+            if (saved) {
+                const data = JSON.parse(saved);
+                document.getElementById('invNumber').value = data.invNumber || "";
+                document.getElementById('invDate').value = data.invDate || "";
+                document.getElementById('clientName').value = data.clientName || "";
+                document.getElementById('location').value = data.location || "";
+                document.getElementById('notesInput').value = data.notes || "";
+                items = data.items || items;
+            } else {
+                generateInvNumber();
+                document.getElementById('invDate').value = new Date().toISOString().split('T')[0];
+            }
+        }
+
+        function showToast(msg) {
+            const toast = document.createElement('div');
+            toast.className = "fixed bottom-24 left-1/2 -translate-x-1/2 bg-gray-800 text-white px-6 py-3 rounded-full text-xs font-bold shadow-2xl z-[100] transition-all opacity-0 translate-y-4";
+            toast.innerText = msg;
+            document.body.appendChild(toast);
+            setTimeout(() => { toast.classList.add('opacity-100', 'translate-y-0'); }, 10);
+            setTimeout(() => { 
+                toast.classList.remove('opacity-100', 'translate-y-0');
+                setTimeout(() => toast.remove(), 300);
+            }, 2500);
+        }
+
+        const formatRupiah = (n) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(n);
+
+        function generateInvNumber() {
+            const date = new Date();
+            const yymmdd = date.toISOString().slice(2,10).replace(/-/g,'');
+            const random = Math.floor(1000 + Math.random() * 9000);
+            document.getElementById('invNumber').value = `INV-${yymmdd}-${random}`;
+            updateUI();
+        }
+
+        function addItem() {
+            items.push({ desc: "", qty: 1, price: 0 });
+            renderInputItems();
+            updateUI();
+        }
+
+        function removeItem(i) {
+            if(items.length > 1) {
+                items.splice(i, 1);
+                renderInputItems();
+                updateUI();
+            }
+        }
+
+        function updateItem(i, f, v) {
+            items[i][f] = v;
+            updateUI();
+            // Silent save
+            const data = {
+                invNumber: document.getElementById('invNumber').value,
+                invDate: document.getElementById('invDate').value,
+                clientName: document.getElementById('clientName').value,
+                location: document.getElementById('location').value,
+                notes: document.getElementById('notesInput').value,
+                items: items
+            };
+            localStorage.setItem('penok_invoice_draft', JSON.stringify(data));
+        }
+
+        function renderInputItems() {
+            const container = document.getElementById('itemsContainer');
+            container.innerHTML = '';
+            items.forEach((item, i) => {
+                const div = document.createElement('div');
+                div.className = "bg-gray-50 p-4 rounded-2xl border border-gray-100 relative shadow-sm";
+                div.innerHTML = `
+                    <div class="mb-3">
+                        <input type="text" placeholder="Nama Layanan" class="w-full text-sm p-2.5 border rounded-lg" 
+                            value="${item.desc}" oninput="updateItem(${i}, 'desc', this.value)">
+                    </div>
+                    <div class="flex gap-2">
+                        <div class="w-1/4">
+                            <input type="number" placeholder="Qty" class="w-full text-sm p-2.5 border rounded-lg" 
+                                value="${item.qty}" oninput="updateItem(${i}, 'qty', Number(this.value))">
+                        </div>
+                        <div class="w-3/4">
+                            <input type="number" placeholder="Harga" class="w-full text-sm p-2.5 border rounded-lg" 
+                                value="${item.price}" oninput="updateItem(${i}, 'price', Number(this.value))">
+                        </div>
+                    </div>
+                    <button onclick="removeItem(${i})" class="absolute -top-2 -right-2 bg-red-500 text-white rounded-full w-6 h-6 flex items-center justify-center shadow">
+                        <i class="fas fa-times text-[10px]"></i>
+                    </button>
+                `;
+                container.appendChild(div);
+            });
+        }
+
+        function updateUI() {
+            document.getElementById('displayInvNumber').textContent = '#' + (document.getElementById('invNumber').value || "000");
+            document.getElementById('displayClientName').textContent = document.getElementById('clientName').value || "Nama Klien";
+            document.getElementById('displayLocation').textContent = document.getElementById('location').value || "-";
+
+            const dateVal = document.getElementById('invDate').value;
+            if(dateVal) {
+                const dateObj = new Date(dateVal);
+                document.getElementById('displayDate').textContent = dateObj.toLocaleDateString('id-ID', { year: 'numeric', month: 'long', day: 'numeric' });
+            }
+            
+            const notes = document.getElementById('notesInput').value;
+            const ns = document.getElementById('notesSection');
+            if (notes.trim()) {
+                document.getElementById('displayNotes').innerText = notes;
+                ns.classList.remove('hidden');
+            } else {
+                ns.classList.add('hidden');
+            }
+
+            const tbody = document.getElementById('displayItems');
+            tbody.innerHTML = '';
+            let grandTotal = 0;
+
+            items.forEach(item => {
+                const total = item.qty * item.price;
+                grandTotal += total;
+                const tr = document.createElement('tr');
+                tr.className = "border-b border-gray-50";
+                tr.innerHTML = `
+                    <td class="py-4 px-4 align-top"><p class="font-bold text-gray-900 leading-tight">${item.desc || 'Layanan'}</p></td>
+                    <td class="py-4 text-center text-gray-600 align-top">${item.qty}</td>
+                    <td class="py-4 text-right text-gray-600 align-top">${formatRupiah(item.price)}</td>
+                    <td class="py-4 px-4 text-right font-black text-gray-900 align-top">${formatRupiah(total)}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+            document.getElementById('displaySubtotal').textContent = formatRupiah(grandTotal);
+            document.getElementById('displayTotal').textContent = formatRupiah(grandTotal);
+        }
+
+        window.onload = function() {
+            loadFromStorage();
+            renderInputItems();
+            updateUI();
+            // Tunggu sebentar untuk memastikan render layout selesai sebelum hitung skala
+            setTimeout(scalePaper, 300);
+        };
+    </script>
+</body>
+</html>
